@@ -513,66 +513,84 @@ struct WheelSettingsBar: View {
     @ObservedObject var store: SettingsStore
 
     var body: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 4) {
-                Text("Diameter:")
-                    .font(.caption)
-                TextField("", value: Binding(
-                    get: { store.config.wheelRadius * 2 },
-                    set: { store.config.wheelRadius = $0 / 2 }
-                ), format: .number)
+        VStack(spacing: 8) {
+            // Top row: numeric settings
+            HStack(spacing: 20) {
+                LabeledField("Diameter") {
+                    TextField("", value: Binding(
+                        get: { store.config.wheelRadius * 2 },
+                        set: { store.config.wheelRadius = $0 / 2 }
+                    ), format: .number)
                     .frame(width: 50)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
-            }
-            HStack(spacing: 4) {
-                Text("Icon Size:")
-                    .font(.caption)
-                TextField("", value: $store.config.iconSize, format: .number)
-                    .frame(width: 50)
-                    .textFieldStyle(.roundedBorder)
+                }
+
+                LabeledField("Icon Size") {
+                    TextField("", value: $store.config.iconSize, format: .number)
+                        .frame(width: 50)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                }
+
+                LabeledField("Slots") {
+                    Stepper(
+                        "\(store.config.slotCount)",
+                        value: Binding(
+                            get: { store.config.slotCount },
+                            set: { store.config.updateSlotCount($0) }
+                        ),
+                        in: 2...32
+                    )
                     .controlSize(.small)
-            }
+                }
 
-            HStack(spacing: 4) {
-                Text("Slots:")
-                    .font(.caption)
-                Stepper(
-                    "\(store.config.slotCount)",
-                    value: Binding(
-                        get: { store.config.slotCount },
-                        set: { store.config.updateSlotCount($0) }
-                    ),
-                    in: 2...32
-                )
+                Spacer()
+
+                Button("Reset to Defaults") {
+                    store.config.pinnedApps = ConfigManager.defaultPinnedApps()
+                    store.config.wheelRadius = 200
+                    store.config.iconSize = 64
+                    store.config.showDarkOverlay = true
+                    store.config.openAtCursor = true
+                    store.config.showAppNames = true
+                }
                 .controlSize(.small)
             }
 
-            Toggle("Dark Overlay", isOn: $store.config.showDarkOverlay)
-                .controlSize(.small)
-                .toggleStyle(.checkbox)
-
-            Toggle("Open at Cursor", isOn: $store.config.openAtCursor)
-                .controlSize(.small)
-                .toggleStyle(.checkbox)
-
-            Toggle("App Names", isOn: $store.config.showAppNames)
-                .controlSize(.small)
-                .toggleStyle(.checkbox)
-
-            Spacer()
-
-            Button("Reset to Defaults") {
-                store.config.pinnedApps = ConfigManager.defaultPinnedApps()
-                store.config.wheelRadius = 200
-                store.config.iconSize = 64
-                store.config.showDarkOverlay = true
-                store.config.openAtCursor = true
-                store.config.showAppNames = true
+            // Bottom row: toggles
+            HStack(spacing: 20) {
+                Toggle("Dark Overlay", isOn: $store.config.showDarkOverlay)
+                    .toggleStyle(.checkbox)
+                Toggle("Open at Cursor", isOn: $store.config.openAtCursor)
+                    .toggleStyle(.checkbox)
+                Toggle("App Names", isOn: $store.config.showAppNames)
+                    .toggleStyle(.checkbox)
+                Spacer()
             }
             .controlSize(.small)
         }
         .padding(10)
+    }
+}
+
+struct LabeledField<Content: View>: View {
+    let label: String
+    let content: Content
+
+    init(_ label: String, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .fixedSize()
+            content
+        }
     }
 }
 

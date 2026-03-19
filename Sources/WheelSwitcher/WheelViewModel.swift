@@ -204,25 +204,30 @@ final class WheelViewModel: ObservableObject {
         return false
     }
 
-    private func activateApp(_ app: NSRunningApplication) {
-        NSApp.hide(nil)
-        app.activate(options: [.activateIgnoringOtherApps])
+    var onDismissOverlay: (() -> Void)?
 
-        // Raise only non-minimized windows
+    private func activateApp(_ app: NSRunningApplication) {
+        // Hide overlay first so it doesn't compete with the target app
+        onDismissOverlay?()
+        dismiss()
+
+        // Raise non-minimized windows via AX API
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         var windowsRef: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef)
-        if result == .success, let windows = windowsRef as? [AXUIElement] {
+        let axResult = AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef)
+        if axResult == .success, let windows = windowsRef as? [AXUIElement] {
             for window in windows {
-                // Check if window is minimized
                 var minimizedRef: CFTypeRef?
                 let minResult = AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimizedRef)
                 if minResult == .success, let minimized = minimizedRef as? Bool, minimized {
-                    continue // skip minimized windows
+                    continue
                 }
                 AXUIElementPerformAction(window, kAXRaiseAction as CFString)
             }
         }
+
+        // Activate after raising windows
+        app.activate(options: [.activateIgnoringOtherApps])
     }
 
     /// Cycle to the next app on the wheel (for Cmd+Tab repeated presses)

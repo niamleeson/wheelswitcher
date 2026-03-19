@@ -81,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func setupOverlayWindow() {
         overlayWindow = WheelOverlayWindow(viewModel: viewModel)
+        viewModel.onDismissOverlay = { [weak self] in
+            self?.overlayWindow.hideWheel()
+        }
     }
 
     // MARK: - Event Tap
