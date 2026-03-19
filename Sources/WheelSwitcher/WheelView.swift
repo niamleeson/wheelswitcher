@@ -73,49 +73,48 @@ struct WheelView: View {
             }
             .frame(width: diameter, height: diameter)
 
-            // Single invisible circle for mouse tracking — uses angle to determine sector
-            Circle()
+            // Invisible rect for mouse tracking — covers full area so overshooting still works
+            Rectangle()
                 .fill(Color.white.opacity(0.001))
-                .frame(width: diameter, height: diameter)
+                .frame(width: diameter + iconSize + 24, height: diameter + iconSize + 24)
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
-                            let dx = value.location.x - outerRadius
-                            let dy = value.location.y - outerRadius
+                            let center = (diameter + iconSize + 24) / 2
+                            let dx = value.location.x - center
+                            let dy = value.location.y - center
                             let dist = sqrt(dx * dx + dy * dy)
-                            // Only highlight if mouse is within the donut ring
-                            if dist >= innerRadius && dist <= outerRadius {
+                            if dist >= innerRadius {
                                 highlightAppAtAngle(dx: dx, dy: dy)
                             }
                         }
                         .onEnded { value in
-                            let dx = value.location.x - outerRadius
-                            let dy = value.location.y - outerRadius
+                            let center = (diameter + iconSize + 24) / 2
+                            let dx = value.location.x - center
+                            let dy = value.location.y - center
                             let dist = sqrt(dx * dx + dy * dy)
-                            if dist >= innerRadius && dist <= outerRadius {
+                            if dist >= innerRadius {
                                 highlightAppAtAngle(dx: dx, dy: dy)
-                                if let id = viewModel.highlightedAppId {
-                                    viewModel.switchTo(appId: id)
-                                    viewModel.dismiss()
-                                    window?.hideWheel()
-                                }
+                            }
+                            if let id = viewModel.highlightedAppId {
+                                viewModel.switchTo(appId: id)
+                                viewModel.dismiss()
+                                window?.hideWheel()
                             }
                         }
                 )
-                .onHover { _ in }
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):
-                        let dx = location.x - outerRadius
-                        let dy = location.y - outerRadius
+                        let center = (diameter + iconSize + 24) / 2
+                        let dx = location.x - center
+                        let dy = location.y - center
                         let dist = sqrt(dx * dx + dy * dy)
-                        if dist >= innerRadius && dist <= outerRadius {
+                        if dist >= innerRadius {
                             highlightAppAtAngle(dx: dx, dy: dy)
-                        } else {
-                            viewModel.highlightedAppId = nil
                         }
                     case .ended:
-                        viewModel.highlightedAppId = nil
+                        break
                     }
                 }
 
@@ -140,6 +139,9 @@ struct WheelView: View {
                     .shadow(color: .black.opacity(0.3), radius: 4)
             }
             .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { viewModel.highlightedAppId = nil }
+            }
             .offset(x: outerRadius + 30, y: -(outerRadius + 30))
         }
         .frame(width: diameter + iconSize + 24, height: diameter + iconSize + 24)

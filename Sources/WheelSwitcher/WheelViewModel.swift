@@ -78,7 +78,11 @@ final class WheelViewModel: ObservableObject {
         }
     }
 
+    private static let ownBundleId = Bundle.main.bundleIdentifier ?? ""
+
     private func updateMRU(_ bundleId: String) {
+        // Never track ourselves in MRU
+        guard bundleId != Self.ownBundleId else { return }
         mruAppIds.removeAll { $0 == bundleId }
         mruAppIds.insert(bundleId, at: 0)
     }
