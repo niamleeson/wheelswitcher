@@ -23,9 +23,12 @@ final class WheelViewModel: ObservableObject {
     @Published var showingAllApps = false
     @Published var wheelCenter: CGPoint = .zero
 
+    /// Most-recently-used app bundle IDs (index 0 = current frontmost, 1 = previous, etc.)
+    private var mruAppIds: [String] = []
     private var observers: [NSObjectProtocol] = []
 
     init() {
+        initializeMRU()
         observeWorkspace()
         observeConfigChanges()
     }
@@ -37,19 +40,47 @@ final class WheelViewModel: ObservableObject {
         }
     }
 
+    private func initializeMRU() {
+        // Seed MRU with the currently frontmost app
+        if let front = NSWorkspace.shared.frontmostApplication,
+           let bundleId = front.bundleIdentifier {
+            mruAppIds = [bundleId]
+        }
+    }
+
     private func observeWorkspace() {
         let nc = NSWorkspace.shared.notificationCenter
-        let events: [NSNotification.Name] = [
-            NSWorkspace.didLaunchApplicationNotification,
-            NSWorkspace.didTerminateApplicationNotification,
-            NSWorkspace.didActivateApplicationNotification,
-        ]
-        for event in events {
-            let obs = nc.addObserver(forName: event, object: nil, queue: .main) { [weak self] _ in
+
+        // Track MRU order on every app activation
+        let activateObs = nc.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let self else { return }
+            if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+               let bundleId = app.bundleIdentifier {
+                self.updateMRU(bundleId)
+            }
+            self.refreshApps()
+        }
+        observers.append(activateObs)
+
+        // Refresh on launch/terminate (but no MRU update needed)
+        for event in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            let obs = nc.addObserver(forName: event, object: nil, queue: .main) { [weak self] notification in
+                if event == NSWorkspace.didTerminateApplicationNotification,
+                   let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                   let bundleId = app.bundleIdentifier {
+                    self?.mruAppIds.removeAll { $0 == bundleId }
+                }
                 self?.refreshApps()
             }
             observers.append(obs)
         }
+    }
+
+    private func updateMRU(_ bundleId: String) {
+        mruAppIds.removeAll { $0 == bundleId }
+        mruAppIds.insert(bundleId, at: 0)
     }
 
     private func observeConfigChanges() {
@@ -145,8 +176,10 @@ final class WheelViewModel: ObservableObject {
     func show() {
         showingAllApps = false
         refreshApps()
-        highlightedAppId = nil
         keyHighlightedAppId = nil
+
+        // Pre-highlight the previously active app (index 1 in MRU = the app before current)
+        highlightedAppId = mruAppIds.dropFirst().first(where: { id in apps.contains { $0.id == id } })
 
         let config = ConfigManager.shared.config
         let screen = NSScreen.main ?? NSScreen.screens[0]
@@ -211,35 +244,31 @@ final class WheelViewModel: ObservableObject {
         onDismissOverlay?()
         dismiss()
 
-        // Raise non-minimized windows via AX API
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
-        var windowsRef: CFTypeRef?
-        let axResult = AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef)
-        if axResult == .success, let windows = windowsRef as? [AXUIElement] {
-            for window in windows {
-                var minimizedRef: CFTypeRef?
-                let minResult = AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimizedRef)
-                if minResult == .success, let minimized = minimizedRef as? Bool, minimized {
-                    continue
-                }
-                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-            }
-        }
-
-        // Activate after raising windows
+        // Just activate — macOS will bring the most recently focused window forward
         app.activate(options: [.activateIgnoringOtherApps])
     }
 
-    /// Cycle to the next app on the wheel (for Cmd+Tab repeated presses)
+    /// Cycle to the next app on the wheel in MRU order (for Cmd+Tab repeated presses)
     func cycleNext() {
         guard !apps.isEmpty else { return }
-        let sorted = apps.sorted { $0.angleDegrees < $1.angleDegrees }
-        let currentId = highlightedAppId
-        if let currentId, let idx = sorted.firstIndex(where: { $0.id == currentId }) {
-            let nextIdx = (idx + 1) % sorted.count
-            highlightedAppId = sorted[nextIdx].id
+
+        // Build MRU-ordered list of apps on the wheel
+        let appIds = Set(apps.map { $0.id })
+        let mruOnWheel = mruAppIds.filter { appIds.contains($0) }
+
+        // Fallback: if MRU is empty, use angle order
+        guard !mruOnWheel.isEmpty else {
+            let sorted = apps.sorted { $0.angleDegrees < $1.angleDegrees }
+            highlightedAppId = sorted.first?.id
+            return
+        }
+
+        if let currentId = highlightedAppId, let idx = mruOnWheel.firstIndex(of: currentId) {
+            let nextIdx = (idx + 1) % mruOnWheel.count
+            highlightedAppId = mruOnWheel[nextIdx]
         } else {
-            highlightedAppId = sorted[0].id
+            // Start with the most recently used app on the wheel (skip index 0 which is current frontmost)
+            highlightedAppId = mruOnWheel.first
         }
     }
 }

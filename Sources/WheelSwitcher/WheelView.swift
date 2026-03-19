@@ -8,30 +8,54 @@ struct WheelView: View {
     var body: some View {
         let config = ConfigManager.shared.config
         let iconSize = CGFloat(config.iconSize)
-        // In "all apps" mode, grow the wheel to fit all apps with enough spacing
-        let wheelRadius: CGFloat = {
+        let outerRadius: CGFloat = {
             if viewModel.showingAllApps {
                 let count = max(viewModel.apps.count, 1)
-                // Ensure icons don't overlap: circumference >= count * (iconSize + gap)
                 let minCircumference = CGFloat(count) * (iconSize + 30)
                 let minRadius = minCircumference / (2 * .pi)
                 return max(CGFloat(config.wheelRadius), minRadius)
             }
             return CGFloat(config.wheelRadius)
         }()
+        let innerRadius = outerRadius * 0.35
+        let iconRingRadius = (outerRadius + innerRadius) / 2
+        let diameter = outerRadius * 2
 
         ZStack {
-            // Wheel circle outline
+            // Donut: outer filled circle with inner circle cut out via overlay
             Circle()
-                .stroke(Color.white.opacity(0.3), lineWidth: 2)
-                .shadow(color: .black.opacity(0.4), radius: 2)
-                .frame(width: wheelRadius * 2, height: wheelRadius * 2)
+                .fill(Color(white: 0.92))
+                .frame(width: diameter, height: diameter)
+                .overlay(
+                    Circle()
+                        .fill(Color.black) // will be used as mask
+                        .frame(width: innerRadius * 2, height: innerRadius * 2)
+                        .blendMode(.destinationOut)
+                )
+                .compositingGroup()
+                .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 6)
 
-            // App icons
+            // Highlighted sector
+            if let highlightedId = viewModel.highlightedAppId,
+               let app = viewModel.apps.first(where: { $0.id == highlightedId }) {
+                let sectorAngle = viewModel.apps.count > 1
+                    ? 360.0 / Double(viewModel.apps.count)
+                    : 360.0
+                PieSectorShape(
+                    startAngle: .degrees(app.angleDegrees - 90 - sectorAngle / 2),
+                    endAngle: .degrees(app.angleDegrees - 90 + sectorAngle / 2),
+                    innerRadius: innerRadius,
+                    outerRadius: outerRadius
+                )
+                .fill(Color.accentColor.opacity(0.18))
+                .frame(width: diameter, height: diameter)
+            }
+
+            // App icons on the ring
             ForEach(viewModel.apps) { app in
                 let angle = Angle.degrees(app.angleDegrees - 90)
-                let x = wheelRadius * CGFloat(cos(angle.radians))
-                let y = wheelRadius * CGFloat(sin(angle.radians))
+                let x = iconRingRadius * CGFloat(cos(angle.radians))
+                let y = iconRingRadius * CGFloat(sin(angle.radians))
                 let itemSize = iconSize + 24
 
                 WheelItemView(
@@ -41,27 +65,61 @@ struct WheelView: View {
                     isKeyHighlighted: viewModel.keyHighlightedAppId == app.id
                 )
                 .frame(width: itemSize, height: itemSize)
-                .contentShape(Rectangle())
-                .onHover { hovering in
-                    if hovering {
-                        viewModel.highlightedAppId = app.id
-                    } else if viewModel.highlightedAppId == app.id {
+                .allowsHitTesting(false)
+                .position(
+                    x: outerRadius + x,
+                    y: outerRadius + y
+                )
+            }
+            .frame(width: diameter, height: diameter)
+
+            // Single invisible circle for mouse tracking — uses angle to determine sector
+            Circle()
+                .fill(Color.white.opacity(0.001))
+                .frame(width: diameter, height: diameter)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let dx = value.location.x - outerRadius
+                            let dy = value.location.y - outerRadius
+                            let dist = sqrt(dx * dx + dy * dy)
+                            // Only highlight if mouse is within the donut ring
+                            if dist >= innerRadius && dist <= outerRadius {
+                                highlightAppAtAngle(dx: dx, dy: dy)
+                            }
+                        }
+                        .onEnded { value in
+                            let dx = value.location.x - outerRadius
+                            let dy = value.location.y - outerRadius
+                            let dist = sqrt(dx * dx + dy * dy)
+                            if dist >= innerRadius && dist <= outerRadius {
+                                highlightAppAtAngle(dx: dx, dy: dy)
+                                if let id = viewModel.highlightedAppId {
+                                    viewModel.switchTo(appId: id)
+                                    viewModel.dismiss()
+                                    window?.hideWheel()
+                                }
+                            }
+                        }
+                )
+                .onHover { _ in }
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let location):
+                        let dx = location.x - outerRadius
+                        let dy = location.y - outerRadius
+                        let dist = sqrt(dx * dx + dy * dy)
+                        if dist >= innerRadius && dist <= outerRadius {
+                            highlightAppAtAngle(dx: dx, dy: dy)
+                        } else {
+                            viewModel.highlightedAppId = nil
+                        }
+                    case .ended:
                         viewModel.highlightedAppId = nil
                     }
                 }
-                .onTapGesture {
-                    viewModel.switchTo(appId: app.id)
-                    viewModel.dismiss()
-                    window?.hideWheel()
-                }
-                .position(
-                    x: wheelRadius + itemSize / 2 + x,
-                    y: wheelRadius + itemSize / 2 + y
-                )
-            }
-            .frame(width: wheelRadius * 2 + iconSize + 24, height: wheelRadius * 2 + iconSize + 24)
 
-            // "All Apps" / "Pinned" toggle button — top-right outside the wheel
+            // "All Apps" / "Pinned" toggle button
             Button(action: {
                 viewModel.toggleAllApps()
             }) {
@@ -82,10 +140,50 @@ struct WheelView: View {
                     .shadow(color: .black.opacity(0.3), radius: 4)
             }
             .buttonStyle(.plain)
-            .offset(x: wheelRadius + 30, y: -(wheelRadius + 30))
+            .offset(x: outerRadius + 30, y: -(outerRadius + 30))
         }
+        .frame(width: diameter + iconSize + 24, height: diameter + iconSize + 24)
+    }
+
+    private func highlightAppAtAngle(dx: CGFloat, dy: CGFloat) {
+        // atan2 gives angle from center; convert to 0-360 degrees matching app angles
+        var angleDeg = atan2(dy, dx) * 180 / .pi + 90 // +90 because apps use 0=top
+        if angleDeg < 0 { angleDeg += 360 }
+
+        // Find closest app by angle
+        var closestApp: WheelApp?
+        var closestDist = Double.infinity
+        for app in viewModel.apps {
+            var diff = abs(app.angleDegrees - angleDeg)
+            if diff > 180 { diff = 360 - diff }
+            if diff < closestDist {
+                closestDist = diff
+                closestApp = app
+            }
+        }
+        viewModel.highlightedAppId = closestApp?.id
     }
 }
+
+// MARK: - Shapes
+
+struct PieSectorShape: Shape {
+    let startAngle: Angle
+    let endAngle: Angle
+    let innerRadius: CGFloat
+    let outerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.addArc(center: center, radius: outerRadius, startAngle: startAngle, endAngle: endAngle, clockwise: false)
+        path.addArc(center: center, radius: innerRadius, startAngle: endAngle, endAngle: startAngle, clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+}
+
+// MARK: - Wheel Item
 
 struct WheelItemView: View {
     let app: WheelApp
@@ -99,27 +197,17 @@ struct WheelItemView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: iconSize, height: iconSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.black.opacity(isActive ? 0.3 : 0.15))
-                        .padding(-4)
-                )
-                .shadow(color: highlightColor.opacity(0.8), radius: isActive ? 12 : 0)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(highlightColor, lineWidth: isActive ? 3 : 0)
-                        .shadow(color: .black.opacity(0.5), radius: isActive ? 2 : 0)
-                )
-                .scaleEffect(isActive ? 1.2 : 1.0)
-                .animation(.easeInOut(duration: 0.15), value: isActive)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .shadow(color: .black.opacity(0.25), radius: isActive ? 6 : 3, x: 0, y: 2)
+                .scaleEffect(isActive ? 1.15 : 1.0)
 
             if ConfigManager.shared.config.showAppNames {
                 Text(app.name)
-                    .font(.system(size: 11, weight: isActive ? .bold : .regular))
-                    .foregroundColor(.white)
-                    .shadow(color: .black, radius: 2, x: 0, y: 1)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(isActive ? .primary : .secondary)
+                    .shadow(color: .black.opacity(0.3), radius: 1, x: 0, y: 1)
                     .lineLimit(1)
-                    .frame(maxWidth: iconSize + 20)
+                    .frame(width: iconSize + 20, height: 14)
             }
 
             if let binding = app.keyBinding, !binding.isEmpty {
@@ -143,14 +231,5 @@ struct WheelItemView: View {
 
     private var isActive: Bool {
         isHighlighted || isKeyHighlighted
-    }
-
-    private var highlightColor: Color {
-        if isKeyHighlighted {
-            return .yellow
-        } else if isHighlighted {
-            return .white
-        }
-        return .clear
     }
 }
