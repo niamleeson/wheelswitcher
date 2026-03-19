@@ -29,14 +29,20 @@ if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 fi
 
+# Code-sign so Accessibility permission persists across rebuilds
+codesign --force --sign - --identifier "com.wheelswitch.app" "$APP_BUNDLE"
+
+# Install to /Applications so the path is stable
+INSTALL_DIR="/Applications/${APP_NAME}.app"
+echo "Installing to $INSTALL_DIR..."
+rm -rf "$INSTALL_DIR"
+cp -r "$APP_BUNDLE" "$INSTALL_DIR"
+
 echo ""
-echo "Build complete: $APP_BUNDLE"
+echo "Build complete and installed to: $INSTALL_DIR"
 echo ""
 echo "To run:"
-echo "  open $APP_BUNDLE"
+echo "  open /Applications/$APP_NAME.app"
 echo ""
-echo "To install (copy to Applications):"
-echo "  cp -r $APP_BUNDLE /Applications/"
-echo ""
-echo "IMPORTANT: Grant Accessibility permission in"
+echo "IMPORTANT: Grant Accessibility permission once in"
 echo "  System Settings > Privacy & Security > Accessibility"

@@ -556,6 +556,10 @@ struct WheelSettingsBar: View {
                 .controlSize(.small)
                 .toggleStyle(.checkbox)
 
+            Toggle("App Names", isOn: $store.config.showAppNames)
+                .controlSize(.small)
+                .toggleStyle(.checkbox)
+
             Spacer()
 
             Button("Reset to Defaults") {
@@ -564,6 +568,7 @@ struct WheelSettingsBar: View {
                 store.config.iconSize = 64
                 store.config.showDarkOverlay = true
                 store.config.openAtCursor = true
+                store.config.showAppNames = true
             }
             .controlSize(.small)
         }
@@ -579,7 +584,7 @@ struct AddAppSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
-    @State private var selectedBundleId: String?
+    @State private var selectedBundleIds: Set<String> = []
     @State private var tab = 0
 
     var body: some View {
@@ -596,31 +601,14 @@ struct AddAppSheet: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
 
-            List(selection: $selectedBundleId) {
+            List(selection: $selectedBundleIds) {
                 ForEach(filteredApps, id: \.bundleId) { entry in
-                    HStack(spacing: 8) {
-                        Image(nsImage: entry.icon)
-                            .resizable()
-                            .frame(width: 24, height: 24)
-                        VStack(alignment: .leading) {
-                            Text(entry.name)
-                                .lineLimit(1)
-                            Text(entry.bundleId)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        if store.config.pinnedApps.contains(where: { $0.bundleIdentifier == entry.bundleId }) {
-                            Text("On Wheel")
-                                .font(.caption)
-                                .foregroundColor(.green)
-                        }
-                    }
-                    .tag(entry.bundleId)
+                    AddAppRow(entry: entry, isOnWheel: store.config.pinnedApps.contains(where: { $0.bundleIdentifier == entry.bundleId }))
+                        .tag(entry.bundleId)
                 }
             }
             .frame(minHeight: 300)
+            .environment(\.defaultMinListRowHeight, 36)
 
             Divider()
 
@@ -628,25 +616,45 @@ struct AddAppSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Text("Added apps go to the next open slot. Drag to reposition.")
+                Text("\(selectedBundleIds.count) selected")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Spacer()
-                Button("Add") {
-                    guard let bundleId = selectedBundleId else { return }
-                    if !store.config.pinnedApps.contains(where: { $0.bundleIdentifier == bundleId }) {
-                        let slot = nextOpenSlot()
-                        store.config.assignAppToSlot(bundleIdentifier: bundleId, slot: slot)
-                    }
-                    onAdd(bundleId)
-                    dismiss()
+                Button("Add \(selectedBundleIds.count > 1 ? "\(selectedBundleIds.count) Apps" : "")") {
+                    addSelected()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(selectedBundleId == nil || store.config.pinnedApps.count >= store.config.slotCount)
+                .disabled(selectedBundleIds.isEmpty || store.config.pinnedApps.count >= store.config.slotCount)
             }
             .padding()
         }
         .frame(width: 450, height: 500)
+    }
+
+    private func addApp(_ bundleId: String) {
+        guard store.config.pinnedApps.count < store.config.slotCount else { return }
+        if !store.config.pinnedApps.contains(where: { $0.bundleIdentifier == bundleId }) {
+            let slot = nextOpenSlot()
+            store.config.assignAppToSlot(bundleIdentifier: bundleId, slot: slot)
+        }
+        onAdd(bundleId)
+        dismiss()
+    }
+
+    private func addSelected() {
+        var lastAdded: String?
+        for bundleId in selectedBundleIds {
+            guard store.config.pinnedApps.count < store.config.slotCount else { break }
+            if !store.config.pinnedApps.contains(where: { $0.bundleIdentifier == bundleId }) {
+                let slot = nextOpenSlot()
+                store.config.assignAppToSlot(bundleIdentifier: bundleId, slot: slot)
+                lastAdded = bundleId
+            }
+        }
+        if let lastAdded {
+            onAdd(lastAdded)
+        }
+        dismiss()
     }
 
     private var filteredApps: [AppEntry] {
@@ -697,6 +705,34 @@ struct AddAppSheet: View {
             }
         }
         return 0
+    }
+}
+
+struct AddAppRow: View {
+    let entry: AppEntry
+    let isOnWheel: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: entry.icon)
+                .resizable()
+                .frame(width: 24, height: 24)
+            VStack(alignment: .leading) {
+                Text(entry.name)
+                    .lineLimit(1)
+                Text(entry.bundleId)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if isOnWheel {
+                Text("On Wheel")
+                    .font(.caption)
+                    .foregroundColor(.green)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

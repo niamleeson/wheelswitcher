@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.contentView = NSHostingView(rootView: SettingsView())
             window.center()
             window.setFrameAutosaveName("SettingsWindow")
+            window.isReleasedWhenClosed = false
             window.delegate = self
             settingsWindow = window
         }

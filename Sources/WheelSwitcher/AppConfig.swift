@@ -8,6 +8,7 @@ struct WheelSwitcherConfig: Codable {
     var showDarkOverlay: Bool
     var openAtCursor: Bool
     var slotCount: Int
+    var showAppNames: Bool
 
     var slotAngle: Double { 360.0 / Double(slotCount) }
 
@@ -18,6 +19,7 @@ struct WheelSwitcherConfig: Codable {
         self.triggerKey = "tab"
         self.showDarkOverlay = true
         self.openAtCursor = true
+        self.showAppNames = true
         self.slotCount = 16
     }
 

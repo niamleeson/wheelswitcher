@@ -113,12 +113,31 @@ struct WheelItemView: View {
                 .scaleEffect(isActive ? 1.2 : 1.0)
                 .animation(.easeInOut(duration: 0.15), value: isActive)
 
-            Text(app.name)
-                .font(.system(size: 11, weight: isActive ? .bold : .regular))
-                .foregroundColor(.white)
-                .shadow(color: .black, radius: 2, x: 0, y: 1)
-                .lineLimit(1)
-                .frame(maxWidth: iconSize + 20)
+            if ConfigManager.shared.config.showAppNames {
+                Text(app.name)
+                    .font(.system(size: 11, weight: isActive ? .bold : .regular))
+                    .foregroundColor(.white)
+                    .shadow(color: .black, radius: 2, x: 0, y: 1)
+                    .lineLimit(1)
+                    .frame(maxWidth: iconSize + 20)
+            }
+
+            if let binding = app.keyBinding, !binding.isEmpty {
+                Text(binding.joined(separator: "+").uppercased())
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white)
+                    .shadow(color: .black, radius: 2, x: 0, y: 1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(Color.black.opacity(0.5))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                    )
+            }
         }
     }
 
