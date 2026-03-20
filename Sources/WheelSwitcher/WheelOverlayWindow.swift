@@ -28,7 +28,9 @@ final class WheelOverlayWindow: NSWindow {
 
     func showWheel() {
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        setFrame(screen.frame, display: true)
+        let frame = screen.frame
+        setFrame(frame, display: true)
+        contentView?.frame = NSRect(origin: .zero, size: frame.size)
         orderFrontRegardless()
     }
 

@@ -91,7 +91,12 @@ final class WheelViewModel: ObservableObject {
         let obs = NotificationCenter.default.addObserver(
             forName: .wheelConfigDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.refreshApps()
+            guard let self else { return }
+            // Don't refresh while the wheel is visible — it disrupts gesture/hover
+            // state and can clear the highlighted app mid-interaction.
+            if !self.isVisible {
+                self.refreshApps()
+            }
         }
         observers.append(obs)
     }
