@@ -91,12 +91,7 @@ final class WheelViewModel: ObservableObject {
         let obs = NotificationCenter.default.addObserver(
             forName: .wheelConfigDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            // Don't refresh while the wheel is visible — it disrupts gesture/hover
-            // state and can clear the highlighted app mid-interaction.
-            if !self.isVisible {
-                self.refreshApps()
-            }
+            self?.refreshApps()
         }
         observers.append(obs)
     }
@@ -191,20 +186,20 @@ final class WheelViewModel: ObservableObject {
         highlightedAppId = mruAppIds.dropFirst().first(where: { id in apps.contains { $0.id == id } })
 
         let config = ConfigManager.shared.config
-        let screen = NSScreen.main ?? NSScreen.screens[0]
+        // Always position relative to the screen the mouse cursor is on, so the
+        // wheel appears under the cursor rather than on the active-window screen.
+        let screen = NSScreen.screenContainingCursor
         let screenFrame = screen.frame
 
         if config.openAtCursor {
             let mouseLocation = NSEvent.mouseLocation
-            let activeScreen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) }) ?? screen
-            let activeFrame = activeScreen.frame
             wheelCenter = CGPoint(
-                x: mouseLocation.x - activeFrame.origin.x,
-                y: activeFrame.height - (mouseLocation.y - activeFrame.origin.y)
+                x: mouseLocation.x - screenFrame.origin.x,
+                y: screenFrame.height - (mouseLocation.y - screenFrame.origin.y)
             )
             let margin = CGFloat(config.wheelRadius) + CGFloat(config.iconSize) / 2 + 40
-            wheelCenter.x = max(margin, min(activeFrame.width - margin, wheelCenter.x))
-            wheelCenter.y = max(margin, min(activeFrame.height - margin, wheelCenter.y))
+            wheelCenter.x = max(margin, min(screenFrame.width - margin, wheelCenter.x))
+            wheelCenter.y = max(margin, min(screenFrame.height - margin, wheelCenter.y))
         } else {
             wheelCenter = CGPoint(x: screenFrame.width / 2, y: screenFrame.height / 2)
         }

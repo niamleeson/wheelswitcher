@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+extension NSScreen {
+    /// The screen whose frame contains the current mouse cursor location,
+    /// falling back to the main screen if the cursor isn't inside any screen.
+    static var screenContainingCursor: NSScreen {
+        let mouseLocation = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
+            ?? NSScreen.main
+            ?? NSScreen.screens[0]
+    }
+}
+
 final class WheelOverlayWindow: NSWindow {
     init(viewModel: WheelViewModel) {
         let screen = NSScreen.main ?? NSScreen.screens[0]
@@ -27,10 +38,8 @@ final class WheelOverlayWindow: NSWindow {
     }
 
     func showWheel() {
-        let screen = NSScreen.main ?? NSScreen.screens[0]
-        let frame = screen.frame
-        setFrame(frame, display: true)
-        contentView?.frame = NSRect(origin: .zero, size: frame.size)
+        let screen = NSScreen.screenContainingCursor
+        setFrame(screen.frame, display: true)
         orderFrontRegardless()
     }
 
